@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -706,11 +705,14 @@ function DaySection({ day }: { day: DayPlan }) {
   );
 }
 
-function TripMap() {
+type AppView = "home" | "planning" | "mapa";
+
+function TripMap({ visible }: { visible: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<import("leaflet").Map | null>(null);
+
   useEffect(() => {
     if (!containerRef.current) return;
-    let map: import("leaflet").Map | null = null;
     let cancelled = false;
 
     void (async () => {
@@ -718,7 +720,8 @@ function TripMap() {
       const L = (await import("leaflet")).default;
       if (cancelled || !containerRef.current) return;
 
-      map = L.map(containerRef.current, { scrollWheelZoom: true }).setView([36.393, 25.42], 10);
+      const map = L.map(containerRef.current, { scrollWheelZoom: true }).setView([36.393, 25.42], 10);
+      mapRef.current = map;
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         maxZoom: 18,
@@ -733,49 +736,79 @@ function TripMap() {
       mapLocations.forEach((loc) => {
         const latLng = L.latLng(loc.lat, loc.lng);
         bounds.extend(latLng);
-        L.marker(latLng, { icon }).addTo(map!).bindPopup(
+        L.marker(latLng, { icon }).addTo(map).bindPopup(
           `<strong>${loc.name}</strong><br/><a href="${getGoogleMapsUrl(loc.query)}" target="_blank" rel="noopener noreferrer">Google Maps</a>`,
         );
       });
-      if (bounds.isValid()) map!.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
+      if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
     })();
 
     return () => {
       cancelled = true;
-      map?.remove();
+      mapRef.current?.remove();
+      mapRef.current = null;
     };
   }, []);
-  return <div ref={containerRef} className="h-[55vh] min-h-[320px] w-full overflow-hidden rounded-2xl md:h-[520px]" />;
+
+  useEffect(() => {
+    if (!visible || !mapRef.current) return;
+    const timer = window.setTimeout(() => mapRef.current?.invalidateSize(), 100);
+    return () => window.clearTimeout(timer);
+  }, [visible]);
+
+  return <div ref={containerRef} className="relative z-0 h-[55vh] min-h-[320px] w-full overflow-hidden rounded-2xl md:h-[520px]" />;
 }
 
-function SiteHeader() {
-  const [hash, setHash] = useState("");
-  useEffect(() => {
-    const update = () => setHash(window.location.hash);
-    update();
-    window.addEventListener("hashchange", update);
-    return () => window.removeEventListener("hashchange", update);
-  }, []);
-  const isPlanning = hash.startsWith("#dia-") || hash === "#planning" || hash === "";
-  const isMap = hash === "#mapa";
-  const activeDayId = hash.startsWith("#dia-") ? Number(hash.replace("#dia-", "")) : null;
-
+function SiteHeader({
+  view,
+  activeDay,
+  onViewChange,
+  onDayChange,
+}: {
+  view: AppView;
+  activeDay: number;
+  onViewChange: (view: AppView) => void;
+  onDayChange: (dayId: number) => void;
+}) {
   return (
-    <header className="sticky top-0 z-50 border-b border-s-blue/10 bg-pastel/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-[100] border-b border-s-blue/10 bg-pastel/95 backdrop-blur-sm">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 md:px-6">
-        <Link href="/" className="font-display text-xl text-s-blue-dark md:text-2xl">Santorini</Link>
+        <button type="button" onClick={() => onViewChange("home")} className="font-display text-xl text-s-blue-dark md:text-2xl">
+          Santorini
+        </button>
         <nav className="flex items-center gap-6">
-          <Link href="/#dia-1" className={`font-sans text-[11px] font-medium uppercase tracking-[0.25em] md:text-xs ${isPlanning && !isMap ? "text-fuchsia underline decoration-1 underline-offset-[5px]" : "text-s-blue-dark hover:text-fuchsia"}`}>Planning</Link>
-          <Link href="/#mapa" className={`font-sans text-[11px] font-medium uppercase tracking-[0.25em] md:text-xs ${isMap ? "text-fuchsia underline decoration-1 underline-offset-[5px]" : "text-s-blue-dark hover:text-fuchsia"}`}>Mapa</Link>
+          <button
+            type="button"
+            onClick={() => onViewChange("planning")}
+            className={`font-sans text-[11px] font-medium uppercase tracking-[0.25em] md:text-xs ${view === "planning" ? "text-fuchsia underline decoration-1 underline-offset-[5px]" : "text-s-blue-dark hover:text-fuchsia"}`}
+          >
+            Planning
+          </button>
+          <button
+            type="button"
+            onClick={() => onViewChange("mapa")}
+            className={`font-sans text-[11px] font-medium uppercase tracking-[0.25em] md:text-xs ${view === "mapa" ? "text-fuchsia underline decoration-1 underline-offset-[5px]" : "text-s-blue-dark hover:text-fuchsia"}`}
+          >
+            Mapa
+          </button>
         </nav>
       </div>
-      <div className="overflow-x-auto border-b border-s-blue/10 bg-pastel/80">
-        <div className="mx-auto flex max-w-5xl gap-6 px-5 py-3 md:gap-10 md:px-8">
-          {days.map((day) => (
-            <Link key={day.id} href={`/#dia-${day.id}`} className={`shrink-0 font-sans text-[11px] font-medium uppercase tracking-[0.2em] md:text-xs ${activeDayId === day.id ? "text-fuchsia" : "text-stone hover:text-s-blue-dark"}`}>DIA {day.id}</Link>
-          ))}
+      {view === "planning" && (
+        <div className="overflow-x-auto border-b border-s-blue/10 bg-pastel/80">
+          <div className="mx-auto flex max-w-5xl gap-6 px-5 py-3 md:gap-10 md:px-8">
+            {days.map((day) => (
+              <button
+                key={day.id}
+                type="button"
+                onClick={() => onDayChange(day.id)}
+                className={`shrink-0 font-sans text-[11px] font-medium uppercase tracking-[0.2em] md:text-xs ${activeDay === day.id ? "text-fuchsia" : "text-stone hover:text-s-blue-dark"}`}
+              >
+                DIA {day.id}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </header>
   );
 }
@@ -796,9 +829,9 @@ function PhotoGallery() {
 
   return (
     <>
-      <section id="galeria" className="px-4 py-12 md:px-6 md:py-16">
+      <section id="descobrir" className="px-4 py-12 md:px-6 md:py-16">
         <div className="mx-auto max-w-6xl">
-          <h2 className="font-display text-2xl text-s-blue-dark md:text-3xl">Galeria</h2>
+          <h2 className="font-display text-2xl text-s-blue-dark md:text-3xl">Descobrir</h2>
           <p className="mt-1 text-sm font-medium text-fuchsia">estiu · mediterrani · santorini</p>
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 md:gap-4">
             {galleryPhotos.map((photo, index) => (
@@ -827,58 +860,87 @@ function PhotoGallery() {
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export default function Home() {
+  const [view, setView] = useState<AppView>("home");
+  const [activeDay, setActiveDay] = useState(1);
+  const selectedDay = days.find((day) => day.id === activeDay) ?? days[0];
+
+  const goToPlanning = () => {
+    setView("planning");
+    setActiveDay(1);
+  };
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [view, activeDay]);
+
   return (
     <>
-      <SiteHeader />
-      <main>
-        <section className="relative flex min-h-[calc(100vh-72px)] flex-col items-center justify-center px-5 text-center">
-          <div className="relative z-10 flex w-full max-w-2xl flex-col items-center">
-            <HeroShellMark className="mb-5 h-14 w-14 text-s-blue-dark md:h-16 md:w-16" />
-            <p className="font-script text-3xl leading-none text-s-blue-dark md:text-4xl">Viatge a</p>
-            <h1 className="font-display mt-2 text-[clamp(2.8rem,11vw,5.5rem)] uppercase leading-none text-s-blue-dark">Santorini</h1>
-            <p className="mt-5 max-w-xs text-[10px] font-medium uppercase tracking-[0.35em] text-s-blue md:text-[11px]">Oia · Caldera · Mar Egeu</p>
-            <p className="font-script mt-4 text-xl text-fuchsia md:text-2xl">7 — 11 agost</p>
-            <Link href="/#dia-1" className="mt-10 font-sans text-[10px] font-medium uppercase tracking-[0.3em] text-s-blue-dark underline decoration-fuchsia decoration-1 underline-offset-[6px] hover:text-fuchsia">Planning</Link>
-          </div>
-          <div className="relative z-10 mt-16 flex flex-col items-center">
-            <a href="#galeria" className="font-sans text-[10px] font-medium uppercase tracking-[0.3em] text-fuchsia hover:text-s-blue-dark">Galeria ↓</a>
-            <Image src="/shells-decor.png" alt="" width={424} height={898} aria-hidden className="mt-2 h-20 w-auto opacity-60 md:h-28" />
-          </div>
-        </section>
-
-        <PhotoGallery />
-
-        <div id="planning">
-          {days.map((day) => (
-            <section key={day.id} id={`dia-${day.id}`} className="scroll-mt-28 border-t border-s-blue/10">
-              <DaySection day={day} />
+      <SiteHeader
+        view={view}
+        activeDay={activeDay}
+        onViewChange={setView}
+        onDayChange={setActiveDay}
+      />
+      <main className="relative z-0">
+        {view === "home" && (
+          <>
+            <section className="relative flex min-h-[calc(100vh-72px)] flex-col items-center justify-center px-5 text-center">
+              <div className="relative z-10 flex w-full max-w-2xl flex-col items-center">
+                <HeroShellMark className="mb-5 h-14 w-14 text-s-blue-dark md:h-16 md:w-16" />
+                <p className="font-script text-3xl leading-none text-s-blue-dark md:text-4xl">Viatge a</p>
+                <h1 className="font-display mt-2 text-[clamp(2.8rem,11vw,5.5rem)] uppercase leading-none text-s-blue-dark">Santorini</h1>
+                <p className="mt-5 max-w-xs text-[10px] font-medium uppercase tracking-[0.35em] text-s-blue md:text-[11px]">Oia · Caldera · Mar Egeu</p>
+                <p className="font-script mt-4 text-xl text-fuchsia md:text-2xl">7 — 11 agost</p>
+                <button
+                  type="button"
+                  onClick={goToPlanning}
+                  className="mt-10 font-sans text-[10px] font-medium uppercase tracking-[0.3em] text-s-blue-dark underline decoration-fuchsia decoration-1 underline-offset-[6px] hover:text-fuchsia"
+                >
+                  Planning
+                </button>
+              </div>
+              <div className="relative z-10 mt-16 flex flex-col items-center">
+                <a href="#descobrir" className="font-sans text-[10px] font-medium uppercase tracking-[0.3em] text-fuchsia hover:text-s-blue-dark">
+                  Descobrir ↓
+                </a>
+                <Image src="/shells-decor.png" alt="" width={424} height={898} aria-hidden className="mt-2 h-20 w-auto opacity-60 md:h-28" />
+              </div>
             </section>
-          ))}
-        </div>
+            <PhotoGallery />
+          </>
+        )}
 
-        <section id="mapa" className="scroll-mt-28 border-t border-s-blue/10">
-          <div className="px-5 py-10 md:px-8 md:py-12">
-            <div className="mx-auto max-w-5xl">
-              <h2 className="font-display text-[clamp(2.2rem,8vw,3.5rem)] leading-tight text-s-blue-dark">Mapa</h2>
-              <p className="mt-3 max-w-md text-sm font-medium text-fuchsia">Tots els punts de l&apos;itinerari · clica per obrir Google Maps</p>
+        {view === "planning" && selectedDay && (
+          <section className="border-t border-s-blue/10">
+            <DaySection day={selectedDay} />
+          </section>
+        )}
+
+        {view === "mapa" && (
+          <section className="border-t border-s-blue/10 pb-10">
+            <div className="px-5 py-10 md:px-8 md:py-12">
+              <div className="mx-auto max-w-5xl">
+                <h2 className="font-display text-[clamp(2.2rem,8vw,3.5rem)] leading-tight text-s-blue-dark">Mapa</h2>
+                <p className="mt-3 max-w-md text-sm font-medium text-fuchsia">Tots els punts de l&apos;itinerari · clica per obrir Google Maps</p>
+              </div>
             </div>
-          </div>
-          <div className="mx-auto max-w-5xl px-5 pb-16 md:px-8">
-            <div className="rounded-2xl border border-s-blue/15 bg-white p-3 shadow-[3px_3px_0_0_#00009C] md:p-4">
-              <TripMap />
+            <div className="relative z-0 mx-auto max-w-5xl px-5 pb-10 md:px-8">
+              <div className="relative z-0 overflow-hidden rounded-2xl border border-s-blue/15 bg-white p-3 shadow-[3px_3px_0_0_#00009C] md:p-4">
+                <TripMap visible={view === "mapa"} />
+              </div>
+              <ul className="mt-8 grid gap-2 pb-6 sm:grid-cols-2 lg:grid-cols-3">
+                {mapLocations.map((location) => (
+                  <li key={location.id}>
+                    <a href={getGoogleMapsUrl(location.query)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-xl border border-s-blue/15 bg-white px-4 py-3 text-sm font-bold text-s-blue-dark hover:border-fuchsia hover:text-fuchsia">
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-fuchsia" />
+                      {location.name}
+                    </a>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <ul className="mt-8 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {mapLocations.map((location) => (
-                <li key={location.id}>
-                  <a href={getGoogleMapsUrl(location.query)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-xl border border-s-blue/15 bg-white px-4 py-3 text-sm font-bold text-s-blue-dark hover:border-fuchsia hover:text-fuchsia">
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-fuchsia" />
-                    {location.name}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
+          </section>
+        )}
       </main>
     </>
   );
