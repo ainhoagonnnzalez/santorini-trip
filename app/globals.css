@@ -1,26 +1,77 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --pastel: #fdf5d2;
+  --s-blue: #00009c;
+  --s-blue-dark: #00009c;
+  --fuchsia: #bc507e;
+  --stone: #00009c80;
+  --white: #ffffff;
+  --background: var(--pastel);
+  --foreground: var(--s-blue-dark);
 }
 
 @theme inline {
+  --color-pastel: var(--pastel);
+  --color-s-blue: var(--s-blue);
+  --color-s-blue-dark: var(--s-blue-dark);
+  --color-fuchsia: var(--fuchsia);
+  --color-stone: var(--stone);
+  --color-white: var(--white);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-satoshi);
+  --font-display: var(--font-cormorant);
+  --font-script: var(--font-pinyon);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--pastel);
+  color: var(--s-blue-dark);
+  font-family: var(--font-satoshi), system-ui, sans-serif;
+}
+
+.font-display {
+  font-family: var(--font-cormorant), "Times New Roman", serif;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+}
+
+.font-script {
+  font-family: var(--font-pinyon), cursive;
+  font-weight: 400;
+}
+
+::selection {
+  background: var(--fuchsia);
+  color: var(--white);
+}
+
+.leaflet-container {
+  font-family: var(--font-satoshi), system-ui, sans-serif;
+  border-radius: 1rem;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 0.75rem;
+  border: 2px solid var(--fuchsia);
+}
+
+.leaflet-popup-content {
+  margin: 0.75rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--s-blue-dark);
+}
+
+.leaflet-popup-content a {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--fuchsia);
+  text-transform: uppercase;
 }
